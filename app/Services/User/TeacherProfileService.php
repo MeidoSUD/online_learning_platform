@@ -485,35 +485,7 @@ class TeacherProfileService
             $teacherSubjects = [];
         }
 
-        $teacherLevels = collect($teacherSubjects)
-            ->filter(function ($s) {
-                return !empty($s['class_level_id'])
-                    || !empty($s['class_level_title'])
-                    || !empty($s['class_level_title_ar'])
-                    || !empty($s['class_level_title_en']);
-            })
-            ->unique(function ($s) {
-                return $s['class_level_id']
-                    ?? $s['class_level_title_ar']
-                    ?? $s['class_level_title_en']
-                    ?? $s['class_level_title'];
-            })
-            ->map(function ($s) use ($teacher) {
-                return [
-                    'id' => (int) ($s['class_level_id'] ?? 0),
-                    'teacher_id' => $teacher->id,
-                    'title' => $s['class_level_title']
-                        ?? $s['class_level_title_ar']
-                        ?? $s['class_level_title_en']
-                        ?? '',
-                    'title_ar' => $s['class_level_title_ar']
-                        ?? $s['class_level_title']
-                        ?? null,
-                    'title_en' => $s['class_level_title_en'] ?? null,
-                ];
-            })
-            ->values()
-            ->toArray();
+        $teacherLevels = $this->extractTeacherLevels($teacherSubjects, $teacher->id);
 
         $availabilitySlots = AvailabilitySlot::where('teacher_id', $teacher->id)
             ->orderBy('day_number')
@@ -792,5 +764,22 @@ class TeacherProfileService
         ];
 
         return $d;
+    }
+
+    private function extractTeacherLevels(array $teacherSubjects, int $teacherId): array
+    {
+        return collect($teacherSubjects)
+            ->filter(fn ($s) => trim((string) ($s['class_level_title'] ?? $s['class_level_title_ar'] ?? $s['class_level_title_en'] ?? '')) !== '')
+            ->unique(fn ($s) => $s['class_level_id'] ?: mb_strtolower(trim((string) ($s['class_level_title_ar'] ?? $s['class_level_title'] ?? $s['class_level_title_en']))))
+            ->sortBy(fn ($s) => (int) ($s['class_level_id'] ?? 0))
+            ->map(fn ($s) => [
+                'id' => (int) ($s['class_level_id'] ?? 0),
+                'teacher_id' => $teacherId,
+                'title' => trim((string) ($s['class_level_title'] ?? $s['class_level_title_ar'] ?? $s['class_level_title_en'] ?? '')),
+                'title_ar' => $s['class_level_title_ar'] ?? $s['class_level_title'] ?? null,
+                'title_en' => $s['class_level_title_en'] ?? null,
+            ])
+            ->values()
+            ->all();
     }
 }
