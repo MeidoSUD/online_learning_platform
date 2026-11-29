@@ -12,6 +12,7 @@ import { TeacherCoursesTab } from './teacher/TeacherCoursesTab';
 import { TeacherLanguagesTab } from './teacher/TeacherLanguagesTab';
 import { TeacherAbilitiesTab } from './teacher/TeacherAbilitiesTab';
 import { TeacherLessonsTab } from './teacher/TeacherLessonsTab';
+import { TeacherGroupClassesTab } from './teacher/TeacherGroupClassesTab';
 import { ConsultationTab } from './teacher/ConsultationTab';
 import { DisputesTab } from './student/DisputesTab';
 import { SupportTab } from './dashboard/SupportTab';
@@ -139,6 +140,8 @@ export const TeacherDashboardScreen: React.FC<TeacherDashboardScreenProps> = ({ 
         return <SubjectsTab user={currentUser} onNavigate={handleNavigate} />;
       case 'courses':
         return <TeacherCoursesTab user={currentUser} />;
+      case 'group-classes':
+        return <TeacherGroupClassesTab user={currentUser} />;
       case 'my-lessons':
       case 'sessions':
         return <TeacherLessonsTab user={currentUser} />;

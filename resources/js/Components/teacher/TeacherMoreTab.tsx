@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../Contexts/LanguageContext';
 import { useAppConfig } from '../../Contexts/AppConfigContext';
 import { 
-  User, 
+  User,
+  Users,
   Wallet, 
   CreditCard, 
   Package, 
@@ -172,6 +173,20 @@ export const TeacherMoreTab: React.FC<TeacherMoreTabProps> = ({ user, onNavigate
             {isAr ? <ChevronLeft size={20} className="text-[#0D4A5F]/70" /> : <ChevronRight size={20} className="text-[#0D4A5F]/70" />}
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => onNavigate && onNavigate('group-classes')}
+          className="w-full p-4 sm:px-6 sm:py-4 flex items-center justify-between hover:bg-slate-50 transition text-start"
+        >
+          <div className="flex items-center gap-3.5">
+            <Users size={22} className="text-[#0D4A5F]" />
+            <span className="text-[15px] font-medium text-[#0D4A5F]">
+              {isAr ? 'مركز الحصص الجماعية' : 'Group Classes Hub'}
+            </span>
+          </div>
+          {isAr ? <ChevronLeft size={20} className="text-[#0D4A5F]/70" /> : <ChevronRight size={20} className="text-[#0D4A5F]/70" />}
+        </button>
 
         <button
           type="button"

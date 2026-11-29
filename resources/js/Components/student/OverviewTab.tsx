@@ -208,6 +208,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ user, onNavigate, onTe
         });
 
         if (filtered.length > 0) {
+          const hasGroup = filtered.some(s => String(s.key_name || '').toLowerCase().includes('group') || String(s.name_ar || '').includes('جماع'));
+          if (!hasGroup) {
+            filtered.push({ id: -1, key_name: 'group_classes', name_ar: 'الحصص الجماعية', name_en: 'Group Classes', status: 1 });
+          }
           setServices(filtered);
         } else {
           setServices([
@@ -216,6 +220,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ user, onNavigate, onTe
             { id: 2, key_name: 'language_learning', name_ar: 'تعلم اللغات', name_en: 'Language Learning', status: 1 },
             ...(isCoursesActive ? [{ id: 4, key_name: 'courses', name_ar: 'الدورات المخصصة', name_en: 'Specialized Courses', status: 1 }] : []),
             { id: 5, key_name: 'books', name_ar: 'الكتب الدراسية', name_en: 'Study Books', status: 1 },
+            { id: -1, key_name: 'group_classes', name_ar: 'الحصص الجماعية', name_en: 'Group Classes', status: 1 },
           ]);
         }
       } catch (e) {
@@ -253,6 +258,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ user, onNavigate, onTe
     }
     if (key === 'courses' || id === 4) {
       onNavigate('courses');
+      return;
+    }
+    if (key === 'group_classes' || key.includes('group')) {
+      onNavigate('group-classes');
       return;
     }
     if (key === 'language_learning' || id === 2) {

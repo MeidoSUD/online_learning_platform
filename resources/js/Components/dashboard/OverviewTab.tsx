@@ -20,7 +20,8 @@ import {
   Bell,
   Star,
   Check,
-  User
+  User,
+  Users
 } from 'lucide-react';
 import { 
   UserData, 
@@ -776,6 +777,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ user, onNavigate }) =>
             <div className="flex justify-between items-center mt-3">
               <span className="text-sm font-bold text-slate-800 group-hover:text-[#0D4A5F] transition truncate">
                 {isAr ? 'جدولي الدراسي' : 'My Study Schedule'}
+              </span>
+              {isAr ? <ChevronLeft size={18} className="text-slate-400 group-hover:text-slate-700 transition" /> : <ChevronRight size={18} className="text-slate-400 group-hover:text-slate-700 transition" />}
+            </div>
+          </div>
+
+          <div
+            onClick={() => onNavigate && onNavigate('group-classes')}
+            className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition cursor-pointer relative group flex flex-col justify-between min-h-[120px]"
+          >
+            <div className="flex justify-between items-start">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <Users size={24} />
+              </div>
+            </div>
+            <div className="flex justify-between items-center mt-3">
+              <span className="text-sm font-bold text-slate-800 group-hover:text-[#0D4A5F] transition truncate">
+                {isAr ? 'الحصص الجماعية' : 'Group Classes'}
               </span>
               {isAr ? <ChevronLeft size={18} className="text-slate-400 group-hover:text-slate-700 transition" /> : <ChevronRight size={18} className="text-slate-400 group-hover:text-slate-700 transition" />}
             </div>

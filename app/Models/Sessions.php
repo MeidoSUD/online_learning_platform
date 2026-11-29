@@ -85,6 +85,16 @@ class Sessions extends Model
         return $this->hasMany(Review::class, 'session_id');
     }
 
+    public function groupClass(): BelongsTo
+    {
+        return $this->belongsTo(GroupClass::class, 'group_class_id');
+    }
+
+    public function groupClassTimeSlot(): BelongsTo
+    {
+        return $this->belongsTo(GroupClassAvailabilitySlot::class, 'group_class_time_slot_id');
+    }
+
     // Scopes
     public function scopeScheduled($query)
     {
