@@ -367,6 +367,17 @@ export const teacherService = {
   getAvailability: () => fetchWithAuth('/teacher/availability').then(extractArray),
   saveAvailability: (payload: AvailabilityPayload) => fetchWithAuth('/teacher/availability', { method: 'POST', body: JSON.stringify(payload) }),
   deleteAvailability: (id: number) => fetchWithAuth(`/teacher/availability/${id}`, { method: 'DELETE' }),
+  getGroupClasses: () => fetchWithAuth('/teacher/group-classes').then(extractArray),
+  getGroupClass: (id: number) => fetchWithAuth(`/teacher/group-classes/${id}`).then(res => res.data || res),
+  createGroupClass: (data: any) => fetchWithAuth('/teacher/group-classes', { method: 'POST', body: JSON.stringify(data) }),
+  updateGroupClass: (id: number, data: any) => fetchWithAuth(`/teacher/group-classes/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteGroupClass: (id: number) => fetchWithAuth(`/teacher/group-classes/${id}`, { method: 'DELETE' }),
+  addGroupClassLessons: (id: number, data: any) => fetchWithAuth(`/teacher/group-classes/${id}/lessons`, { method: 'POST', body: JSON.stringify(data) }),
+  addGroupClassLesson: (id: number, data: any) => fetchWithAuth(`/teacher/group-classes/${id}/lesson`, { method: 'POST', body: JSON.stringify(data) }),
+  deleteGroupClassLesson: (classId: number, lessonId: number) => fetchWithAuth(`/teacher/group-classes/${classId}/lessons/${lessonId}`, { method: 'DELETE' }),
+  getGroupAvailability: () => fetchWithAuth('/teacher/group-availability').then(extractArray),
+  addGroupAvailability: (data: any) => fetchWithAuth('/teacher/group-availability', { method: 'POST', body: JSON.stringify(data) }),
+  deleteGroupAvailability: (id: number) => fetchWithAuth(`/teacher/group-availability/${id}`, { method: 'DELETE' }),
   getCourses: () => fetchWithAuth('/teacher/courses').then(extractArray),
   createCourse: (data: FormData) => fetchWithAuth('/teacher/courses', { method: 'POST', body: data }),
   updateCourse: (id: number, data: any) => fetchWithAuth(`/teacher/courses/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -552,6 +563,15 @@ export const studentService = {
   getTimeslotSessionDate: (slotId: number, sessionsCount = 1) =>
     fetchWithAuth(`/student/timeslots/${slotId}/session-date?sessions_count=${sessionsCount}`),
   createBooking: (data: any) => fetchWithAuth('/student/booking', { method: 'POST', body: JSON.stringify(data) }),
+  getTeacherGroupClasses: (teacherId: number) => fetchWithAuth(`/teachers/${teacherId}/group-classes`).then(extractArray),
+  bookGroupClass: (data: { group_class_id: number; teacher_id: number; lesson_ids: number[]; subscription_id?: number; special_requests?: string }) =>
+    fetchWithAuth('/student/group-class/booking', { method: 'POST', body: JSON.stringify(data) }),
+  getGroupClassBookingDetails: (bookingId: number) => fetchWithAuth(`/student/group-class/booking/${bookingId}`).then(res => res.data || res),
+  getStudentGroupClassSessions: (status?: string) => {
+    const query = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+    return fetchWithAuth(`/student/group-class-sessions${query}`).then(extractArray);
+  },
+  joinGroupClassSession: (sessionId: number) => fetchWithAuth(`/student/group-class-sessions/${sessionId}/join`, { method: 'POST' }),
   getBookings: () => fetchWithAuth('/student/booking').then(extractArray),
   getBookingsPaginated: (status: string = 'all', page: number = 1, perPage: number = 10) => {
     const query = new URLSearchParams();

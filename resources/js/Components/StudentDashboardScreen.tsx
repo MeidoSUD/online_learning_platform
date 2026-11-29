@@ -4,6 +4,8 @@ import { Loader2 } from 'lucide-react';
 import { Navbar } from './Navbar';
 import { OverviewTab } from './student/OverviewTab';
 import { PrivateLessonsTab } from './student/PrivateLessonsTab';
+import { StudentGroupClassesTab } from './student/StudentGroupClassesTab';
+import { StudentGroupSessionsTab } from './student/StudentGroupSessionsTab';
 import { SubjectsTab } from './student/SubjectsTab';
 import { LanguageLearningTab } from './student/LanguageLearningTab';
 import { StudentScheduleTab } from './student/StudentScheduleTab';
@@ -199,6 +201,10 @@ export const StudentDashboardScreen: React.FC<StudentDashboardScreenProps> = ({ 
         );
       case 'courses':
         return <SubjectsTab />;
+      case 'group-classes':
+        return <StudentGroupClassesTab onNavigateToSessions={() => setActiveTab('group-sessions')} />;
+      case 'group-sessions':
+        return <StudentGroupSessionsTab onBackToClasses={() => setActiveTab('group-classes')} />;
       case 'language-learning':
         return <LanguageLearningTab />;
       case 'teacher-details':

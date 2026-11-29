@@ -22,6 +22,7 @@ use App\Http\Controllers\API\StudentPackageController;
 use App\Http\Controllers\API\ConsultationController;
 use App\Http\Controllers\API\GeneralServiceController;
 use App\Http\Controllers\API\TakafulRequestController;
+use App\Http\Controllers\API\GroupClassBookingController;
 
 // Student routes with 'student' role middleware
 Route::prefix('student')->middleware(['auth:sanctum', 'role:student'])->group(function () {
@@ -144,4 +145,9 @@ Route::prefix('student')->middleware(['auth:sanctum', 'role:student'])->group(fu
 
     Route::get('/takaful-requests/me', [TakafulRequestController::class, 'myStatus']);
     Route::post('/takaful-requests', [TakafulRequestController::class, 'store']);
+
+    Route::post('/group-class/booking', [GroupClassBookingController::class, 'createBooking']);
+    Route::get('/group-class/booking/{bookingId}', [GroupClassBookingController::class, 'getBookingDetails']);
+    Route::get('/group-class-sessions', [GroupClassBookingController::class, 'studentSessions']);
+    Route::post('/group-class-sessions/{id}/join', [GroupClassBookingController::class, 'joinSession']);
 });

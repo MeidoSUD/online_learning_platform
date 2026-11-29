@@ -169,6 +169,7 @@ export const Navbar: React.FC<NavbarProps> = ({ userData, onLogout, activeTab, s
         links.push({ id: 'abilities', label: language === 'ar' ? 'قدرات' : 'Abilities' });
     }
 
+    links.push({ id: 'group-classes', label: language === 'ar' ? 'حصص جماعية' : 'Group Classes' });
     links.push({ id: 'orders', label: language === 'ar' ? 'طلبات الطلاب' : 'Student Requests' });
     links.push({ id: 'ai', label: language === 'ar' ? 'الذكاء الاصطناعي' : 'AI Assistant' });
     links.push({ id: 'more', label: language === 'ar' ? 'المزيد' : 'More' });
@@ -178,6 +179,7 @@ export const Navbar: React.FC<NavbarProps> = ({ userData, onLogout, activeTab, s
 
   const studentLinks = [
     { id: 'overview', label: language === 'ar' ? 'الرئيسية' : 'Home' },
+    { id: 'group-classes', label: language === 'ar' ? 'حصص جماعية' : 'Group Classes' },
     { id: 'orders', label: language === 'ar' ? 'طلباتي' : 'My Requests' },
     ...(isPackageEnabled ? [{ id: 'subscriptions', label: language === 'ar' ? 'باقاتي' : 'My Packages' }] : []),
     { id: 'schedule', label: t.mySchedule },

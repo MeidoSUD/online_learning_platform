@@ -2,7 +2,8 @@ import React from 'react';
 import { useLanguage } from '../../Contexts/LanguageContext';
 import { useAppConfig } from '../../Contexts/AppConfigContext';
 import { 
-  User, 
+  User,
+  Users,
   Calendar, 
   FileText, 
   Package, 
@@ -112,6 +113,19 @@ export const StudentMoreTab: React.FC<StudentMoreTabProps> = ({ user, onNavigate
             <User size={22} className="text-[#0D4A5F]" />
             <span className="text-[15px] font-medium text-[#0D4A5F]">
               {language === 'ar' ? 'تعديل الملف الشخصي' : 'Edit Profile'}
+            </span>
+          </div>
+          <ChevronIcon size={20} className="text-[#0D4A5F]/70" />
+        </div>
+
+        <div
+          onClick={() => onNavigate('group-sessions')}
+          className="flex items-center justify-between p-4 px-6 hover:bg-gray-50 cursor-pointer transition-colors"
+        >
+          <div className="flex items-center gap-3.5">
+            <Users size={22} className="text-[#0D4A5F]" />
+            <span className="text-[15px] font-medium text-[#0D4A5F]">
+              {language === 'ar' ? 'الجلسات الجماعية' : 'Group Sessions'}
             </span>
           </div>
           <ChevronIcon size={20} className="text-[#0D4A5F]/70" />

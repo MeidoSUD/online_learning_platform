@@ -21,6 +21,8 @@ class Booking extends Model
     protected $fillable = ['service_id',
         'general_service_id',
         'booking_reference','timeslot_id',
+        'booking_type',
+        'group_class_id',
         'student_id',
         'teacher_id',
         'availability_slot_id',
@@ -122,6 +124,9 @@ class Booking extends Model
     // Session type constants
     const TYPE_SINGLE = 'single';
     const TYPE_PACKAGE = 'package';
+
+    const BOOKING_TYPE_INDIVIDUAL = 'individual';
+    const BOOKING_TYPE_GROUP = 'group';
     // Relationships
 
     public function student(): BelongsTo
@@ -177,6 +182,11 @@ class Booking extends Model
         return $this->belongsTo(Subscription::class, 'subscription_id');
     }
 
+    public function groupClass(): BelongsTo
+    {
+        return $this->belongsTo(GroupClass::class, 'group_class_id');
+    }
+
     public function payment(): HasOne
     {
         return $this->hasOne(Payment::class);
@@ -195,6 +205,16 @@ class Booking extends Model
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class);
+    }
+
+    public function groupClassLessons(): HasMany
+    {
+        return $this->hasMany(GroupClassBookingLesson::class, 'booking_id');
+    }
+
+    public function groupClassSessionStudents(): HasMany
+    {
+        return $this->hasMany(GroupClassSessionStudent::class, 'booking_id');
     }
 
     // Scopes
