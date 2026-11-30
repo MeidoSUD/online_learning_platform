@@ -184,6 +184,12 @@ class FCMTokenController extends Controller
                     ]
                 );
             }
+            if (class_exists(\App\Models\NotificationSetting::class)) {
+                \App\Models\NotificationSetting::updateOrCreate(
+                    ['user_id' => $user->id],
+                    ['push_enabled' => true]
+                );
+            }
         } catch (\Throwable $e) {
             Log::warning('Failed to sync device_tokens in FCMTokenController::save: ' . $e->getMessage());
         }

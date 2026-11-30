@@ -382,6 +382,12 @@ class OrdersController extends Controller
 
             DB::commit();
 
+            try {
+                NotificationHelper::bookingCreated($booking);
+            } catch (\Throwable $e) {
+                Log::warning('OrdersController notification failed: ' . $e->getMessage());
+            }
+
             return response()->json([
                 'success' => true,
                 'message' => 'Application accepted, booking and session created',

@@ -572,7 +572,11 @@ class SessionsController extends Controller
         }
 
         // Send notification to student that session is live
-        NotificationHelper::sessionStarted($session->student, $session);
+        try {
+            NotificationHelper::sessionStarted($session->student, $session);
+        } catch (\Throwable $e) {
+            Log::warning('Failed to send session started notification: ' . $e->getMessage());
+        }
 
         // 3. Register teacher on Agora Chat + generate Chat USER token
         $chatCredentials = $agora->generateChatCredentials(

@@ -18,11 +18,24 @@ class NotificationService
      */
     public function send($users, string $type, string $title, string $message, array $data = []): void
     {
+        if (empty($users)) {
+            return;
+        }
+
         if ($users instanceof User) {
             $users = [$users];
+        } elseif (is_numeric($users)) {
+            $user = User::find($users);
+            if (!$user) {
+                return;
+            }
+            $users = [$user];
+        } elseif ($users instanceof \Illuminate\Support\Collection) {
+            $users = $users->all();
         }
+
         Log::info('send notification', [
-            'users' => $users,
+            'users_count' => count($users),
             'type' => $type,
             'title' => $title,
             'message' => $message,
@@ -31,6 +44,15 @@ class NotificationService
         $data['type'] = $type;
 
         foreach ($users as $user) {
+            if (!$user instanceof User) {
+                if (is_numeric($user)) {
+                    $user = User::find($user);
+                }
+                if (!$user) {
+                    continue;
+                }
+            }
+
             try {
                 $this->saveToDatabase($user->id, $type, $title, $message, $data);
 
@@ -65,13 +87,13 @@ class NotificationService
         return NotificationSetting::firstOrCreate(
             ['user_id' => $userId],
             [
-                'push_enabled' => false,
-                'email_enabled' => false,
+                'push_enabled' => true,
+                'email_enabled' => true,
                 'sms_enabled' => true,
-                'order_notifications' => false,
-                'application_notifications' => false,
-                'payment_notifications' => false,
-                'session_notifications' => false,
+                'order_notifications' => true,
+                'application_notifications' => true,
+                'payment_notifications' => true,
+                'session_notifications' => true,
             ]
         );
     }
@@ -85,13 +107,14 @@ class NotificationService
             'order_created' => 'order_notifications',
             'order_updated' => 'order_notifications',
             'order_cancelled' => 'order_notifications',
+            'booking_created' => 'order_notifications',
+            'booking_received' => 'order_notifications',
             'application_received' => 'application_notifications',
             'application_accepted' => 'application_notifications',
             'application_rejected' => 'application_notifications',
             'payment_completed' => 'payment_notifications',
             'payment_success' => 'payment_notifications',
             'payment_failed' => 'payment_notifications',
-            'booking_received' => 'order_notifications',
             'session_scheduled' => 'session_notifications',
             'session_reminder' => 'session_notifications',
             'session_started' => 'session_notifications',
@@ -101,7 +124,7 @@ class NotificationService
 
         $settingKey = $typeMap[$type] ?? null;
 
-        return $settingKey ? $settings->$settingKey : true;
+        return $settingKey ? (bool) $settings->$settingKey : true;
     }
 
     /**
@@ -115,6 +138,7 @@ class NotificationService
             'title' => $title,
             'message' => $message,
             'data' => $data,
+            'is_read' => false,
             'sent_at' => now(),
         ]);
     }
@@ -145,7 +169,15 @@ class NotificationService
 
             $formattedData = [];
             foreach ($data as $key => $value) {
-                $formattedData[(string) $key] = (string) $value;
+                if (is_array($value) || is_object($value)) {
+                    $formattedData[(string) $key] = json_encode($value, JSON_UNESCAPED_UNICODE);
+                } elseif (is_bool($value)) {
+                    $formattedData[(string) $key] = $value ? '1' : '0';
+                } elseif ($value === null) {
+                    $formattedData[(string) $key] = '';
+                } else {
+                    $formattedData[(string) $key] = (string) $value;
+                }
             }
 
             $firebaseService = app(FirebaseNotificationService::class);

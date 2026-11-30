@@ -151,6 +151,11 @@ class NotificationController extends Controller
             ]
         );
 
+        NotificationSetting::updateOrCreate(
+            ['user_id' => $request->user()->id],
+            ['push_enabled' => true]
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Device registered successfully'
@@ -178,7 +183,16 @@ class NotificationController extends Controller
     public function getSettings(Request $request): JsonResponse
     {
         $settings = NotificationSetting::firstOrCreate(
-            ['user_id' => $request->user()->id]
+            ['user_id' => $request->user()->id],
+            [
+                'push_enabled' => true,
+                'email_enabled' => true,
+                'sms_enabled' => true,
+                'order_notifications' => true,
+                'application_notifications' => true,
+                'payment_notifications' => true,
+                'session_notifications' => true,
+            ]
         );
 
         return response()->json([

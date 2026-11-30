@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use App\Helpers\NotificationHelper;
 // use App\Notifications\YourNotificationClass; // Replace with your actual notification class
 
 class TeacherCourseController extends Controller
@@ -423,15 +424,10 @@ class TeacherCourseController extends Controller
             $session->start();
 
             // Notify student that session has started
-            if ($session->student) {
-                // TODO: Replace with your actual notification class
-                // $notificationData = [
-                //     'session_id' => $session->id,
-                //     'course_name' => $session->booking->course->name ?? 'Session',
-                //     'message' => 'Your session has started. Please join now.',
-                //     'join_url' => $session->join_url,
-                // ];
-                // $session->student->notify(new SessionStartedNotification($notificationData));
+            try {
+                NotificationHelper::sessionStarted($session->student, $session);
+            } catch (\Throwable $e) {
+                Log::warning('Failed to send session started notification: ' . $e->getMessage());
             }
 
             return redirect()->back()

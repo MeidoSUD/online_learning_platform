@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use App\Services\HyperpayService;
 use App\Services\NotificationService;
+use App\Helpers\NotificationHelper;
 use App\Models\Notification as DbNotification;
 use Illuminate\Support\Facades\Mail;
 use App\Traits\ActivityRecorder;
@@ -595,6 +596,12 @@ class BookingWebController extends Controller
             ])->saveQuietly();
 
             DB::commit();
+
+            try {
+                NotificationHelper::bookingCreated($booking);
+            } catch (\Throwable $e) {
+                Log::warning('BookingWebController notification failed: ' . $e->getMessage());
+            }
 
             // redirect to booking detail page where student can review and pay
             return redirect()->route('student.bookings.show', $booking->id)

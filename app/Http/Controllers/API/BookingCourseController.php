@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\UserPaymentMethod;
 use App\Models\Services;
 use App\Helpers\PackageBookingHelper;
+use App\Helpers\NotificationHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -273,26 +274,13 @@ class BookingCourseController extends Controller
                 'status' => $booking->status,
             ]);
 
-            $ns = new \App\Services\NotificationService();
-
-            $title = app()->getLocale() == 'ar'
-                ? 'تم إنشاء الحجز'
-                : 'Booking Created';
-
-            $msg = app()->getLocale() == 'ar'
-                ? "تم إنشاء الحجز ({$booking->booking_reference}) بنجاح. يمكنك متابعة التفاصيل من حسابك."
-                : "Your booking ({$booking->booking_reference}) has been created successfully. You can view the details in your account.";
-
-            $ns->send($booking->student, 'booking_created', $title, $msg, [
-                'booking_id' => $booking->id,
-            ]);
-
-            $teacher = \App\Models\User::findOrFail($teacherId);
-            $ns->send($teacher, 'booking_created', $title, $msg, [
-                'booking_id' => $booking->id,
-            ]);
-
             DB::commit();
+
+            try {
+                NotificationHelper::bookingCreated($booking);
+            } catch (\Throwable $e) {
+                Log::warning('BookingCourseController notification failed: ' . $e->getMessage());
+            }
             Log::info('Course booking created (pending payment)', [
                 'booking_id' => $booking->id,
                 'course_id' => $isCourse ? $course->id : null,
