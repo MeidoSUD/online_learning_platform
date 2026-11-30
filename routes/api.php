@@ -66,6 +66,9 @@ use App\Http\Controllers\API\Admin\PackageAdminController;
 use App\Http\Controllers\API\Admin\AdminCertificateController;
 use App\Http\Controllers\API\FeaturedTeacherBannerController;
 use App\Http\Controllers\API\Admin\TeacherMarketingPlanAdminController;
+use App\Http\Controllers\API\Iap\IapController;
+use App\Http\Controllers\API\Iap\IapWebhookController;
+use App\Http\Controllers\API\Admin\IapAdminController;
 /*  
 |--------------------------------------------------------------------------
 | API Routes
@@ -677,4 +680,42 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
     Route::put('/instructions/{id}', [InstructionAdminController::class, 'update']);
     Route::delete('/instructions/{id}', [InstructionAdminController::class, 'destroy']);
     Route::put('/instructions/{id}/toggle', [InstructionAdminController::class, 'toggleActive']);
+
+    Route::prefix('iap')->group(function () {
+        Route::get('/products', [IapAdminController::class, 'products']);
+        Route::post('/products', [IapAdminController::class, 'storeProduct']);
+        Route::put('/products/{id}', [IapAdminController::class, 'updateProduct']);
+        Route::patch('/products/{id}/toggle', [IapAdminController::class, 'toggleProduct']);
+        Route::post('/products/{productId}/store-mappings', [IapAdminController::class, 'upsertStoreMapping']);
+        Route::get('/transactions', [IapAdminController::class, 'transactions']);
+        Route::get('/subscriptions', [IapAdminController::class, 'subscriptions']);
+        Route::get('/entitlements', [IapAdminController::class, 'entitlements']);
+        Route::post('/entitlements/adjust', [IapAdminController::class, 'adjustEntitlement']);
+        Route::get('/balances', [IapAdminController::class, 'balances']);
+        Route::post('/balances/adjust', [IapAdminController::class, 'adjustBalance']);
+        Route::get('/notifications', [IapAdminController::class, 'notifications']);
+        Route::post('/notifications/{id}/retry', [IapAdminController::class, 'retryNotification']);
+        Route::get('/verification-logs', [IapAdminController::class, 'verificationLogs']);
+    });
+});
+
+Route::prefix('v1/iap')->group(function () {
+    Route::get('/products', [IapController::class, 'products']);
+    Route::get('/products/{code}', [IapController::class, 'showProduct']);
+
+    Route::post('/webhooks/google', [IapWebhookController::class, 'google'])->middleware('throttle:120,1');
+    Route::post('/webhooks/apple', [IapWebhookController::class, 'apple'])->middleware('throttle:120,1');
+
+    Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+        Route::post('/orders', [IapController::class, 'createOrder']);
+        Route::post('/verify', [IapController::class, 'verify']);
+        Route::post('/restore', [IapController::class, 'restore']);
+        Route::get('/me', [IapController::class, 'me']);
+        Route::get('/entitlements', [IapController::class, 'entitlements']);
+        Route::get('/subscriptions', [IapController::class, 'subscriptions']);
+        Route::get('/subscriptions/current', [IapController::class, 'currentSubscription']);
+        Route::get('/transactions', [IapController::class, 'transactions']);
+        Route::get('/balances', [IapController::class, 'balances']);
+        Route::post('/balances/consume', [IapController::class, 'consumeBalance']);
+    });
 });
