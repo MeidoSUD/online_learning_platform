@@ -39,6 +39,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Web\BookingWebController;
+use App\Http\Controllers\Web\DeepLinkController;
 use App\Models\Role;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Session;
@@ -46,6 +47,34 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\FCMTokenController;
 use Illuminate\Support\Facades\Artisan;
 use App\Http\Controllers\SupportController;
+
+// Deep Linking Verification Files (Apple Universal Links & Android App Links)
+$wellKnownBypassMiddleware = [
+    \App\Http\Middleware\EncryptCookies::class,
+    \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
+    \Illuminate\Session\Middleware\StartSession::class,
+    \Illuminate\View\Middleware\ShareErrorsFromSession::class,
+    \App\Http\Middleware\VerifyCsrfToken::class,
+    \App\Http\Middleware\LocaleMiddleware::class,
+    \App\Http\Middleware\HandleInertiaRequests::class,
+];
+
+Route::get('/.well-known/apple-app-site-association', [DeepLinkController::class, 'appleAppSiteAssociation'])
+    ->withoutMiddleware($wellKnownBypassMiddleware)
+    ->name('deeplink.apple');
+
+Route::get('/.well-known/assetlinks.json', [DeepLinkController::class, 'assetLinks'])
+    ->withoutMiddleware($wellKnownBypassMiddleware)
+    ->name('deeplink.android');
+
+// Public Teacher Profile Deep Link Smart Fallback Pages
+Route::get('/teacher/{id}', [DeepLinkController::class, 'teacherProfile'])
+    ->whereNumber('id')
+    ->name('deeplink.teacher');
+
+Route::get('/teachers/{id}', [DeepLinkController::class, 'teacherProfile'])
+    ->whereNumber('id')
+    ->name('deeplink.teachers');
 
 // Agora Meeting
 Route::get('/meet', function () {
