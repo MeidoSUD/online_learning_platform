@@ -491,6 +491,8 @@ class SessionsAdminController extends Controller
             $session->createMeeting();
             $session->refresh();
 
+            \App\Helpers\Helpers::getPendingBalance($booking->teacher_id);
+
             Log::info('Admin created manual session', [
                 'session_id'        => $session->id,
                 'booking_id'        => $booking->id,
