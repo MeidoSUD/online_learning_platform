@@ -464,6 +464,7 @@ class SessionsAdminController extends Controller
                 'first_session_end_time'  => $endTime,
                 'session_duration'        => $duration,
                 'price_per_session'       => $price,
+                'teacher_rate_per_session'=> $price,
                 'total_amount'            => $price,
                 'subtotal'                => $price,
                 'currency'                => 'SAR',

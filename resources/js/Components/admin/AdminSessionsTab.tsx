@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../../Contexts/LanguageContext';
-import { Video, Loader2, Filter, X, Printer, Calendar as CalendarIcon, User, ChevronRight, FileSpreadsheet, FileText, Eye, ExternalLink, BookOpen, Clock, Phone, Mail } from 'lucide-react';
+import { Video, Loader2, Filter, X, Printer, Calendar as CalendarIcon, User, ChevronRight, FileSpreadsheet, FileText, Eye, ExternalLink, BookOpen, Clock, Phone, Mail, Plus } from 'lucide-react';
 import { adminService } from '../../Services/api';
 import { Pagination } from '../ui/Pagination';
+import { CreateAdminSessionModal } from './CreateAdminSessionModal';
 
 interface AdminSession {
     id: number;
@@ -36,6 +37,7 @@ export const AdminSessionsTab: React.FC = () => {
 
     // Modals
     const [makeupModal, setMakeupModal] = useState<{ isOpen: boolean; session: AdminSession | null }>({ isOpen: false, session: null });
+    const [createModalOpen, setCreateModalOpen] = useState(false);
     const [userProfileModal, setUserProfileModal] = useState<{ isOpen: boolean; userId: number; role: 'teacher' | 'student'; name: string } | null>(null);
     const [sessionDetailsModal, setSessionDetailsModal] = useState<{ isOpen: boolean; session: any | null; loading: boolean }>({ isOpen: false, session: null, loading: false });
 
@@ -175,7 +177,15 @@ export const AdminSessionsTab: React.FC = () => {
                     <Video className="text-primary" size={28} />
                     {language === 'ar' ? 'إدارة الجلسات' : 'Sessions Management'}
                 </h2>
-                <div className="flex gap-2"><button onClick={() => exportSessions('xlsx')} disabled={!!exportLoading} className="flex items-center gap-2 px-3 py-2 border rounded-lg"><FileSpreadsheet size={16} /> XLSX</button><button onClick={() => exportSessions('pdf')} disabled={!!exportLoading} className="flex items-center gap-2 px-3 py-2 border rounded-lg"><FileText size={16} /> PDF</button><button
+                <div className="flex flex-wrap gap-2">
+                    <button
+                        onClick={() => setCreateModalOpen(true)}
+                        className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors shadow-[var(--shadow-sm)] font-semibold text-sm"
+                    >
+                        <Plus size={18} />
+                        {language === 'ar' ? 'حجز حصة جديدة' : 'Book New Session'}
+                    </button>
+                    <button onClick={() => exportSessions('xlsx')} disabled={!!exportLoading} className="flex items-center gap-2 px-3 py-2 border rounded-lg"><FileSpreadsheet size={16} /> XLSX</button><button onClick={() => exportSessions('pdf')} disabled={!!exportLoading} className="flex items-center gap-2 px-3 py-2 border rounded-lg"><FileText size={16} /> PDF</button><button
                     onClick={handlePrint}
                     className="flex items-center gap-2 px-4 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 transition-colors shadow-[var(--shadow-sm)]"
                 >
@@ -613,6 +623,11 @@ export const AdminSessionsTab: React.FC = () => {
                     </div>
                 </div>
             )}
+            <CreateAdminSessionModal
+                isOpen={createModalOpen}
+                onClose={() => setCreateModalOpen(false)}
+                onCreated={fetchSessions}
+            />
         </div>
     );
 };

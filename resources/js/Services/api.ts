@@ -927,6 +927,22 @@ getMarketingAudienceCount: (target_type: string, target_user_id?: number, target
   getSessionDetails: (id: number) => fetchWithAuth(`/admin/sessions/${id}`).then(res => res.data ?? res),
   getUserSessions: (userId: number, role: 'teacher' | 'student') => 
     fetchWithAuth(`/admin/users/${userId}/sessions?role=${role}`).then(extractArray),
+  getTeacherOfferings: (teacherId: number) =>
+    fetchWithAuth(`/admin/teachers/${teacherId}/offerings`).then(res => res.data ?? res),
+  createSession: (data: {
+    teacher_id: number;
+    student_id: number;
+    session_date: string;
+    start_time: string;
+    end_time: string;
+    session_title?: string;
+    service_id?: number;
+    subject_id?: number;
+    language_id?: number;
+    ability_id?: number;
+    price?: number;
+    admin_notes?: string;
+  }) => fetchWithAuth('/admin/sessions', { method: 'POST', body: JSON.stringify(data) }),
 
   // Terms & Conditions
   getTermsConditions: (filters: { status?: string; type?: string; include_deleted?: string } = {}) => {
