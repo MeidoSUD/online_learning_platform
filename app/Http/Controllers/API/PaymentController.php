@@ -331,6 +331,15 @@ class PaymentController extends Controller
             return response()->json(['status' => false, 'message' => 'Invalid webhook payload'], 400);
         }
 
+        if ($eventType === 'webhook_verification' || isset($data['verification_code'])) {
+            Log::info('Moyasar webhook verification code received', [
+                'type' => $eventType,
+                'verification_code' => $data['verification_code'] ?? null,
+            ]);
+
+            return response()->json(['received' => true, 'verification' => true]);
+        }
+
         $references = array_values(array_unique(array_filter([
             $data['id'] ?? null,
             $data['invoice_id'] ?? null,

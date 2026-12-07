@@ -43,4 +43,24 @@ class MoyasarWebhookTest extends TestCase
                 'message' => 'Invalid webhook payload',
             ]);
     }
+
+    public function test_webhook_handles_verification_event(): void
+    {
+        $this->withoutMiddleware();
+        config(['moyasar.webhook_secret' => 'expected-secret']);
+
+        $response = $this->postJson('/api/webhooks/moyasar', [
+            'type' => 'webhook_verification',
+            'secret_token' => 'expected-secret',
+            'data' => [
+                'verification_code' => '123456',
+            ],
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'received' => true,
+                'verification' => true,
+            ]);
+    }
 }
