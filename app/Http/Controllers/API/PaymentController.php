@@ -18,6 +18,10 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Exception;
 use App\Models\Booking;
+use App\Models\SessionsPackages;
+use App\Models\Subscription;
+use App\Models\TeacherMarketingSubscription;
+use Illuminate\Support\Facades\DB;
 /**
  * ============================================================================
  * PaymentController - PCI-DSS Compliant
@@ -56,7 +60,7 @@ class PaymentController extends Controller
     public function __construct(MoyasarPay $moyasar)
     {
         $this->moyasar = $moyasar;
-        $this->middleware('auth:sanctum', ['except' => ['paymentStatus']]);
+        $this->middleware('auth:sanctum', ['except' => ['paymentStatus', 'moyasarWebhook']]);
     }
 
     // ========================================================================
@@ -258,105 +262,9 @@ class PaymentController extends Controller
             }
 
             if ($data['status'] === 'paid') {
-                $payment->update([
-                    'status' => 'paid',
-                    'gateway_response' => json_encode($data),
-                    'paid_at' => now(),
-                ]);
-
-                // ⭐ IMPORTANT: Mark slot as booked and create sessions ONLY after payment success
-                // This ensures slots don't get locked if payment fails
-                try {
-                    $booking = $payment->booking;
-                    
-                    if ($booking) {
-                        // 1. Lock the slot with pessimistic locking to prevent race conditions
-                        $slot = AvailabilitySlot::where('id', $booking->timeslot_id)
-                            ->lockForUpdate()
-                            ->first();
-                        
-                        if ($slot) {
-                            if ($slot->is_booked || !$slot->is_available) {
-                                Log::warning('Slot already booked by another student', [
-                                    'slot_id' => $slot->id,
-                                    'payment_id' => $payment->id,
-                                    'booking_id' => $booking->id,
-                                ]);
-                                
-                                $payment->update(['status' => 'paid']);
-                                
-                                return $this->conflictError('Slot was booked by another student', [
-                                    'payment_id' => $payment->id,
-                                    'message' => 'Payment received but slot is no longer available. Refund will be processed.',
-                                ]);
-                            }
-                            
-                            $slot->update([
-                                'is_available' => false,
-                                'is_booked' => true,
-                                'booking_id' => $booking->id,
-                            ]);
-                            
-                            Log::info('Slot booked after payment', [
-                                'slot_id' => $slot->id,
-                                'booking_id' => $booking->id,
-                                'payment_id' => $payment->id,
-                            ]);
-                            
-                            Sessions::createForBooking($booking, $booking->sessions_per_slot);
-                            
-                            $booking->update(['status' => 'confirmed']);
-                            
-                            $this->scheduleMeetingJobs($booking);
-                            
-                            $this->sendPaymentNotifications($booking);
-                            
-                            Log::info('Booking confirmed after payment', [
-                                'booking_id' => $booking->id,
-                                'payment_id' => $payment->id,
-                            ]);
-                        } else if ($booking->course_group_id) {
-                            Log::info('Group course booking - creating sessions after payment', [
-                                'booking_id' => $booking->id,
-                                'course_group_id' => $booking->course_group_id,
-                                'payment_id' => $payment->id,
-                            ]);
-
-                            $courseGroup = \App\Models\CourseGroup::find($booking->course_group_id);
-                            if ($courseGroup) {
-                                Sessions::createForBooking($booking, $booking->sessions_per_slot);
-                                $booking->update(['status' => 'confirmed']);
-                                $this->scheduleMeetingJobs($booking);
-                                $this->sendPaymentNotifications($booking);
-                            }
-                        } else {
-                            Log::warning('Slot not found for booking during payment confirmation. Processing payment and booking confirmation anyway.', [
-                                'booking_id' => $booking->id,
-                                'payment_id' => $payment->id,
-                                'availability_slot_id' => $booking->availability_slot_id
-                            ]);
-
-                            // Create sessions
-                            Sessions::createForBooking($booking, $booking->sessions_per_slot);
-                            
-                            // Update booking status to confirmed
-                            $booking->update(['status' => 'confirmed']);
-                            
-                            // Schedule meeting generation jobs (Agora/Zoom)
-                            $this->scheduleMeetingJobs($booking);
-                            
-                            // Send notifications
-                            $this->sendPaymentNotifications($booking);
-                        }
-                    }
-                } catch (\Exception $e) {
-                    Log::error('Error processing post-payment actions', [
-                        'payment_id' => $payment->id,
-                        'error' => $e->getMessage(),
-                        'trace' => $e->getTraceAsString(),
-                    ]);
-                    // Don't fail the payment response - it was already marked as paid at Moyasar
-                    // The slots/sessions/notifications can be reconciled later
+                $conflictResponse = $this->fulfillBookingPayment($payment, $data);
+                if ($conflictResponse !== null) {
+                    return $conflictResponse;
                 }
 
                 if ($request->save_card && !empty($data['source']['token'])) {
@@ -393,6 +301,271 @@ class PaymentController extends Controller
             Log::error('Payment status check error: ' . $e->getMessage());
             return $this->serverError($e, 'Error checking payment status');
         }
+    }
+
+    /**
+     * POST /api/webhooks/moyasar
+     *
+     * Public webhook endpoint called by Moyasar when a payment event occurs
+     * (e.g. payment_paid, payment_failed), ensuring payment status is recorded
+     * even if the user closes the browser before redirecting back.
+     */
+    public function moyasarWebhook(Request $request)
+    {
+        $expectedSecret = (string) config('moyasar.webhook_secret', '');
+        $providedSecret = (string) $request->input('secret_token', '');
+
+        if ($expectedSecret !== '' && !hash_equals($expectedSecret, $providedSecret)) {
+            Log::warning('Moyasar webhook rejected: invalid secret token', [
+                'ip' => $request->ip(),
+                'type' => $request->input('type'),
+            ]);
+
+            return response()->json(['status' => false, 'message' => 'Invalid secret token'], 401);
+        }
+
+        $eventType = strtolower((string) $request->input('type', ''));
+        $data = $request->input('data', []);
+
+        if (!is_array($data) || empty($data)) {
+            return response()->json(['status' => false, 'message' => 'Invalid webhook payload'], 400);
+        }
+
+        $references = array_values(array_unique(array_filter([
+            $data['id'] ?? null,
+            $data['invoice_id'] ?? null,
+        ])));
+
+        Log::info('Moyasar webhook received', [
+            'type' => $eventType,
+            'references' => $references,
+            'gateway_status' => $data['status'] ?? null,
+        ]);
+
+        if (empty($references)) {
+            return response()->json(['received' => true, 'matched' => false]);
+        }
+
+        $isPaidEvent = $eventType === 'payment_paid' || ($data['status'] ?? null) === 'paid';
+        $isFailedEvent = in_array($eventType, [
+            'payment_failed',
+            'payment_voided',
+            'payment_canceled',
+            'payment_expired',
+            'payment_abandoned',
+        ], true);
+
+        // 1. Check standard Payment records (bookings, courses, general services, student packages)
+        $payment = Payment::whereIn('gateway_reference', $references)->first();
+
+        if ($payment) {
+            if ($isPaidEvent) {
+                $metadata = $data['metadata'] ?? [];
+                if (($metadata['type'] ?? null) === 'package_purchase' || !empty($metadata['package_id'])) {
+                    $this->fulfillPackageWebhookPayment($payment, $data);
+                } else {
+                    $this->fulfillBookingPayment($payment, $data);
+                }
+            } elseif ($isFailedEvent && !in_array($payment->status, ['paid', Payment::STATUS_COMPLETED], true)) {
+                $payment->update([
+                    'status' => $data['status'] ?? Payment::STATUS_FAILED,
+                    'gateway_response' => json_encode($data),
+                ]);
+            }
+
+            return response()->json(['received' => true, 'matched' => 'payment', 'payment_id' => $payment->id]);
+        }
+
+        // 2. Check Teacher Marketing Subscription records
+        $marketingSub = TeacherMarketingSubscription::whereIn('payment_reference', $references)->first();
+
+        if ($marketingSub) {
+            if ($isPaidEvent && $marketingSub->status !== TeacherMarketingSubscription::STATUS_ACTIVE) {
+                $this->activateMarketingSubscription($marketingSub, $data);
+            }
+
+            return response()->json(['received' => true, 'matched' => 'marketing_subscription', 'subscription_id' => $marketingSub->id]);
+        }
+
+        Log::info('Moyasar webhook: no matching local record found', ['references' => $references]);
+
+        return response()->json(['received' => true, 'matched' => false]);
+    }
+
+    /**
+     * Mark a booking/course/service payment as paid and run post-payment actions idempotently.
+     */
+    private function fulfillBookingPayment(Payment $payment, array $data)
+    {
+        $wasAlreadyPaid = in_array($payment->status, ['paid', Payment::STATUS_COMPLETED], true);
+
+        $payment->update([
+            'status' => 'paid',
+            'gateway_response' => json_encode($data),
+            'paid_at' => $payment->paid_at ?? now(),
+        ]);
+
+        try {
+            $booking = $payment->booking;
+
+            if (!$booking) {
+                return null;
+            }
+
+            if ($booking->status === 'confirmed' && $wasAlreadyPaid) {
+                return null;
+            }
+
+            return DB::transaction(function () use ($payment, $booking) {
+                $slot = AvailabilitySlot::where('id', $booking->timeslot_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($slot) {
+                    $bookedByAnother = ($slot->is_booked || !$slot->is_available)
+                        && (int) $slot->booking_id !== (int) $booking->id;
+
+                    if ($bookedByAnother) {
+                        Log::warning('Slot already booked by another student', [
+                            'slot_id' => $slot->id,
+                            'payment_id' => $payment->id,
+                            'booking_id' => $booking->id,
+                        ]);
+
+                        return $this->conflictError('Slot was booked by another student', [
+                            'payment_id' => $payment->id,
+                            'message' => 'Payment received but slot is no longer available. Refund will be processed.',
+                        ]);
+                    }
+
+                    $slot->update([
+                        'is_available' => false,
+                        'is_booked' => true,
+                        'booking_id' => $booking->id,
+                    ]);
+
+                    Log::info('Slot booked after payment', [
+                        'slot_id' => $slot->id,
+                        'booking_id' => $booking->id,
+                        'payment_id' => $payment->id,
+                    ]);
+                } elseif ($booking->course_group_id) {
+                    Log::info('Group course booking - creating sessions after payment', [
+                        'booking_id' => $booking->id,
+                        'course_group_id' => $booking->course_group_id,
+                        'payment_id' => $payment->id,
+                    ]);
+
+                    if (!\App\Models\CourseGroup::find($booking->course_group_id)) {
+                        return null;
+                    }
+                } else {
+                    Log::warning('Slot not found for booking during payment confirmation. Processing payment and booking confirmation anyway.', [
+                        'booking_id' => $booking->id,
+                        'payment_id' => $payment->id,
+                        'availability_slot_id' => $booking->availability_slot_id,
+                    ]);
+                }
+
+                if ($booking->status !== 'confirmed') {
+                    Sessions::createForBooking($booking, $booking->sessions_per_slot);
+                    $booking->update(['status' => 'confirmed']);
+                    $this->scheduleMeetingJobs($booking);
+                    $this->sendPaymentNotifications($booking);
+
+                    Log::info('Booking confirmed after payment', [
+                        'booking_id' => $booking->id,
+                        'payment_id' => $payment->id,
+                    ]);
+                }
+
+                return null;
+            });
+        } catch (\Exception $e) {
+            Log::error('Error processing post-payment actions', [
+                'payment_id' => $payment->id,
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Mark a student package payment as completed and create the Subscription idempotently.
+     */
+    private function fulfillPackageWebhookPayment(Payment $payment, array $data): void
+    {
+        $payment->update([
+            'status' => Payment::STATUS_COMPLETED,
+            'gateway_response' => json_encode($data),
+            'paid_at' => $payment->paid_at ?? now(),
+        ]);
+
+        if (Subscription::where('payment_id', $payment->id)->exists()) {
+            return;
+        }
+
+        $packageId = $data['metadata']['package_id'] ?? null;
+        if (!$packageId) {
+            Log::warning('Moyasar webhook: missing package_id in metadata for package purchase', [
+                'payment_id' => $payment->id,
+            ]);
+            return;
+        }
+
+        $package = SessionsPackages::find($packageId);
+        if (!$package) {
+            Log::warning('Moyasar webhook: package not found', [
+                'payment_id' => $payment->id,
+                'package_id' => $packageId,
+            ]);
+            return;
+        }
+
+        Subscription::create([
+            'student_id' => $payment->student_id,
+            'package_id' => $package->id,
+            'sessions_remaining' => $package->sessions_count,
+            'sessions_used' => 0,
+            'status' => Subscription::STATUS_ACTIVE,
+            'start_date' => now(),
+            'total_paid' => $payment->amount,
+            'currency' => $payment->currency ?? 'SAR',
+            'payment_id' => $payment->id,
+        ]);
+    }
+
+    /**
+     * Activate a teacher marketing subscription idempotently after webhook payment confirmation.
+     */
+    private function activateMarketingSubscription(TeacherMarketingSubscription $subscription, array $data): void
+    {
+        $plan = $subscription->plan;
+        if (!$plan) {
+            return;
+        }
+
+        $durationDays = $plan->duration_days ?: ($plan->duration_months * 30);
+
+        $latestActive = TeacherMarketingSubscription::where('teacher_id', $subscription->teacher_id)
+            ->where('id', '!=', $subscription->id)
+            ->active()
+            ->latest('end_date')
+            ->first();
+
+        $startDate = now();
+        $endDate = ($latestActive && $latestActive->end_date && $latestActive->end_date->isFuture())
+            ? $latestActive->end_date->copy()->addDays($durationDays)
+            : now()->addDays($durationDays);
+
+        $subscription->update([
+            'status' => TeacherMarketingSubscription::STATUS_ACTIVE,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'payment_response' => $data,
+        ]);
     }
 
     // ========================================================================

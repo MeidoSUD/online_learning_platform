@@ -169,6 +169,7 @@ Route::get('/student-policy', [TermsConditionsAdminController::class, 'studentsP
 // Public callback endpoint for payment gateways (HyperPay will redirect here after OTP/3DS)
 // This must be public (no auth middleware) because the gateway won't include an auth token.
 Route::get('payments/callback', [BookingController::class, 'paymentCallback'])->name('api.payment.callback');
+Route::post('webhooks/moyasar', [\App\Http\Controllers\API\PaymentController::class, 'moyasarWebhook'])->name('api.webhooks.moyasar');
 Route::get('payment-methods', [PaymentMethodController::class, 'index']);
 Route::get('banks', [PaymentMethodController::class, 'banks']);
 

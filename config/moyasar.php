@@ -14,6 +14,9 @@ return [
     // Callback configuration
     'callback_timeout' => env('MOYASAR_CALLBACK_TIMEOUT', 30), // seconds
 
+    // Webhook secret token configured in Moyasar Dashboard -> Settings -> Webhooks
+    'webhook_secret' => env('MOYASAR_WEBHOOK_SECRET', ''),
+
     // Payout B2B Credentials (provided by bank/wallet provider via Moyasar)
     'payout_credentials' => [
         'client_id' => env('MOYASAR_PAYOUT_CLIENT_ID', ''),
