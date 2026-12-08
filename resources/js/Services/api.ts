@@ -927,14 +927,21 @@ getMarketingAudienceCount: (target_type: string, target_user_id?: number, target
   getSessionDetails: (id: number) => fetchWithAuth(`/admin/sessions/${id}`).then(res => res.data ?? res),
   getUserSessions: (userId: number, role: 'teacher' | 'student') => 
     fetchWithAuth(`/admin/users/${userId}/sessions?role=${role}`).then(extractArray),
-  getTeacherOfferings: (teacherId: number) =>
-    fetchWithAuth(`/admin/teachers/${teacherId}/offerings`).then(res => res.data ?? res),
+  getTeacherOfferings: (teacherId: number, studentId?: number) => {
+    const query = studentId ? `?student_id=${studentId}` : '';
+    return fetchWithAuth(`/admin/teachers/${teacherId}/offerings${query}`).then(res => res.data ?? res);
+  },
+  getTimeslotSessionDate: (slotId: number, studentId?: number) => {
+    const query = studentId ? `?student_id=${studentId}` : '';
+    return fetchWithAuth(`/admin/timeslots/${slotId}/session-date${query}`);
+  },
   createSession: (data: {
     teacher_id: number;
     student_id: number;
     session_date: string;
     start_time: string;
     end_time: string;
+    availability_slot_id?: number;
     session_title?: string;
     service_id?: number;
     subject_id?: number;

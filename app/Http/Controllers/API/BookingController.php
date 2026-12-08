@@ -131,8 +131,15 @@ class BookingController extends Controller
 
         $studentId = auth('sanctum')->id();
         $sessionsCount = (int) $request->input('sessions_count', 1);
+        $viewerTzHeader = $request->header('X-Timezone') ?? $request->query('timezone');
+        $viewerOffsetHeader = $request->header('X-Timezone-Offset') ?? $request->query('timezone_offset');
+        $viewerTimezone = \App\Helpers\CountryTimezone::fromInput(
+            $viewerTzHeader,
+            $viewerOffsetHeader,
+            $request->user()?->timezone_name
+        );
 
-        $result = $this->validationService->getTimeslotSessionInfo((int) $targetSlotId, $studentId, $sessionsCount);
+        $result = $this->validationService->getTimeslotSessionInfo((int) $targetSlotId, $studentId, $sessionsCount, $viewerTimezone);
 
         return response()->json($result, $result['status_code'] ?? 200);
     }

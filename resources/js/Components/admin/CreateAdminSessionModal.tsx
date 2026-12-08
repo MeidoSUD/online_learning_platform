@@ -29,6 +29,28 @@ interface TeacherOfferings {
     }>;
     languages: Array<{ id: number; name_en?: string; name_ar?: string }>;
     abilities: Array<{ id: number; name_en?: string; name_ar?: string }>;
+    available_times?: Array<{
+        id: number;
+        day_number: number;
+        day_ar?: string;
+        day_en?: string;
+        times: Array<{
+            id: number;
+            is_booked?: boolean;
+            is_available?: boolean;
+            time: string;
+            start_time: string;
+            end_time: string;
+            viewer_start_time?: string;
+            viewer_end_time?: string;
+            duration?: number;
+            session_date?: string | null;
+            viewer_session_date?: string | null;
+            can_book?: boolean;
+            reason?: string | null;
+            reason_ar?: string | null;
+        }>;
+    }>;
 }
 
 interface CreateAdminSessionModalProps {
@@ -200,6 +222,11 @@ export const CreateAdminSessionModal: React.FC<CreateAdminSessionModalProps> = (
     const [languageId, setLanguageId] = useState<number | ''>('');
     const [abilityId, setAbilityId] = useState<number | ''>('');
 
+    const [timeMode, setTimeMode] = useState<'custom' | 'schedule'>('custom');
+    const [selectedSlotId, setSelectedSlotId] = useState<number | ''>('');
+    const [loadingSlotId, setLoadingSlotId] = useState<number | null>(null);
+    const [slotDates, setSlotDates] = useState<Record<number, string>>({});
+
     const [sessionDate, setSessionDate] = useState('');
     const [startTime, setStartTime] = useState('');
     const [endTime, setEndTime] = useState('');
@@ -251,6 +278,14 @@ export const CreateAdminSessionModal: React.FC<CreateAdminSessionModalProps> = (
     }, [isOpen, studentSearch]);
 
     useEffect(() => {
+        setSelectedSlotId('');
+        setSlotDates({});
+        setLoadingSlotId(null);
+        if (timeMode === 'schedule') {
+            setSessionDate('');
+            setStartTime('');
+            setEndTime('');
+        }
         if (!teacherId) {
             setOfferings(null);
             setServiceId('');
@@ -262,10 +297,20 @@ export const CreateAdminSessionModal: React.FC<CreateAdminSessionModalProps> = (
         let cancelled = false;
         setLoadingOfferings(true);
         adminService
-            .getTeacherOfferings(Number(teacherId))
+            .getTeacherOfferings(Number(teacherId), studentId ? Number(studentId) : undefined)
             .then((data) => {
                 if (cancelled) return;
                 setOfferings(data);
+                const initialDates: Record<number, string> = {};
+                (data?.available_times ?? []).forEach((dayData: any) => {
+                    (dayData?.times ?? []).forEach((s: any) => {
+                        const displayDate = s?.viewer_session_date || s?.session_date;
+                        if (s?.id && displayDate) {
+                            initialDates[s.id] = displayDate;
+                        }
+                    });
+                });
+                setSlotDates(initialDates);
                 const firstService = data?.services?.[0]?.id ?? '';
                 setServiceId(firstService);
                 setSubjectId('');
@@ -298,6 +343,10 @@ export const CreateAdminSessionModal: React.FC<CreateAdminSessionModalProps> = (
         setSubjectId('');
         setLanguageId('');
         setAbilityId('');
+        setTimeMode('custom');
+        setSelectedSlotId('');
+        setLoadingSlotId(null);
+        setSlotDates({});
         setSessionDate('');
         setStartTime('');
         setEndTime('');
@@ -328,9 +377,111 @@ export const CreateAdminSessionModal: React.FC<CreateAdminSessionModalProps> = (
         serviceId && s.service_id ? Number(s.service_id) === Number(serviceId) : true
     );
 
+    const selectTimeSlot = async (slot: {
+        id: number;
+        start_time: string;
+        end_time: string;
+        viewer_session_date?: string | null;
+    }) => {
+        if (selectedSlotId === slot.id) {
+            setSelectedSlotId('');
+            setSessionDate('');
+            setStartTime('');
+            setEndTime('');
+            return;
+        }
+
+        setLoadingSlotId(slot.id);
+        setError(null);
+        try {
+            const response: any = await adminService.getTimeslotSessionDate(
+                slot.id,
+                studentId ? Number(studentId) : undefined
+            );
+            const info = response?.data ?? response;
+            if (response?.success === false || info?.can_book === false) {
+                const reason = isAr ? info?.reason_ar || info?.reason : info?.reason || info?.reason_ar;
+                setError(reason || (isAr ? 'الموعد المحدد غير متاح' : 'Selected slot is not available'));
+                return;
+            }
+            const resolvedDate =
+                info?.session_date ||
+                info?.upcoming_sessions?.[0]?.session_date ||
+                info?.formatted_date ||
+                '';
+            const resolvedStart = String(info?.start_time || slot.start_time || '').slice(0, 5);
+            const resolvedEnd = String(info?.end_time || slot.end_time || '').slice(0, 5);
+
+            const displayDate = slot.viewer_session_date || info?.formatted_date || resolvedDate;
+            if (displayDate) {
+                setSlotDates((prev) => ({ ...prev, [slot.id]: displayDate }));
+            }
+            setSelectedSlotId(slot.id);
+            setSessionDate(resolvedDate);
+            setStartTime(resolvedStart);
+            setEndTime(resolvedEnd);
+        } catch (err: any) {
+            setError(
+                err?.message ||
+                    (isAr ? 'تعذر التحقق من تاريخ الموعد المتاح.' : 'Failed to resolve available slot date.')
+            );
+        } finally {
+            setLoadingSlotId(null);
+        }
+    };
+
+    useEffect(() => {
+        if (timeMode !== 'schedule' || !selectedSlotId) return;
+        let cancelled = false;
+        setLoadingSlotId(Number(selectedSlotId));
+        adminService
+            .getTimeslotSessionDate(Number(selectedSlotId), studentId ? Number(studentId) : undefined)
+            .then((response: any) => {
+                if (cancelled) return;
+                const info = response?.data ?? response;
+                if (response?.success === false || info?.can_book === false) {
+                    const reason = isAr ? info?.reason_ar || info?.reason : info?.reason || info?.reason_ar;
+                    setError(reason || (isAr ? 'الموعد المحدد غير متاح' : 'Selected slot is not available'));
+                    setSelectedSlotId('');
+                    setSessionDate('');
+                    setStartTime('');
+                    setEndTime('');
+                    return;
+                }
+                const resolvedDate =
+                    info?.session_date ||
+                    info?.upcoming_sessions?.[0]?.session_date ||
+                    info?.formatted_date ||
+                    '';
+                const displayDate = info?.formatted_date || resolvedDate;
+                if (displayDate) {
+                    setSlotDates((prev) => ({ ...prev, [Number(selectedSlotId)]: displayDate }));
+                }
+                if (resolvedDate) {
+                    setSessionDate(resolvedDate);
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) setLoadingSlotId(null);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [studentId]);
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError(null);
+
+        if (timeMode === 'schedule' && !selectedSlotId) {
+            setError(
+                isAr
+                    ? 'يرجى اختيار موعد من جدول الأوقات المتاحة للمعلم.'
+                    : 'Please select a slot from the teacher schedule.'
+            );
+            return;
+        }
 
         if (!teacherId || !studentId || !sessionDate || !startTime || !endTime) {
             setError(
@@ -360,6 +511,9 @@ export const CreateAdminSessionModal: React.FC<CreateAdminSessionModalProps> = (
                 end_time: endTime.length === 5 ? `${endTime}:00` : endTime,
             };
 
+            if (timeMode === 'schedule' && selectedSlotId) {
+                payload.availability_slot_id = Number(selectedSlotId);
+            }
             if (sessionTitle.trim()) payload.session_title = sessionTitle.trim();
             if (serviceId) payload.service_id = Number(serviceId);
             if (subjectId) payload.subject_id = Number(subjectId);
@@ -603,46 +757,220 @@ export const CreateAdminSessionModal: React.FC<CreateAdminSessionModalProps> = (
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                            <label className="text-xs font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5">
-                                <Calendar size={14} className="text-primary" />
-                                {isAr ? 'تاريخ الحصة *' : 'Session Date *'}
-                            </label>
-                            <input
-                                type="date"
-                                value={sessionDate}
-                                onChange={(e) => setSessionDate(e.target.value)}
-                                required
-                                className="w-full px-3 py-2 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:border-primary"
-                            />
-                        </div>
-                        <div>
-                            <label className="text-xs font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5">
+                    <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <span className="text-xs font-bold text-[var(--text-muted)] flex items-center gap-1.5">
                                 <Clock size={14} className="text-primary" />
-                                {isAr ? 'وقت البداية *' : 'Start Time *'}
-                            </label>
-                            <input
-                                type="time"
-                                value={startTime}
-                                onChange={(e) => setStartTime(e.target.value)}
-                                required
-                                className="w-full px-3 py-2 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:border-primary"
-                            />
+                                {isAr ? 'تحديد موعد الحصة *' : 'Session Schedule *'}
+                            </span>
+                            <div className="inline-flex p-1 rounded-xl bg-[var(--light-bg)] border border-[var(--border)]">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setTimeMode('custom');
+                                        setSelectedSlotId('');
+                                        setError(null);
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                        timeMode === 'custom'
+                                            ? 'bg-white text-primary shadow-sm'
+                                            : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                                    }`}
+                                >
+                                    {isAr ? 'وقت مخصص' : 'Custom Time'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setTimeMode('schedule');
+                                        setSelectedSlotId('');
+                                        setSessionDate('');
+                                        setStartTime('');
+                                        setEndTime('');
+                                        setError(null);
+                                    }}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                        timeMode === 'schedule'
+                                            ? 'bg-white text-primary shadow-sm'
+                                            : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                                    }`}
+                                >
+                                    {isAr ? 'من جدول المعلم' : 'Teacher Schedule'}
+                                </button>
+                            </div>
                         </div>
-                        <div>
-                            <label className="text-xs font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5">
-                                <Clock size={14} className="text-primary" />
-                                {isAr ? 'وقت النهاية *' : 'End Time *'}
-                            </label>
-                            <input
-                                type="time"
-                                value={endTime}
-                                onChange={(e) => setEndTime(e.target.value)}
-                                required
-                                className="w-full px-3 py-2 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:border-primary"
-                            />
-                        </div>
+
+                        {timeMode === 'custom' ? (
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label className="text-xs font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5">
+                                        <Calendar size={14} className="text-primary" />
+                                        {isAr ? 'تاريخ الحصة *' : 'Session Date *'}
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={sessionDate}
+                                        onChange={(e) => setSessionDate(e.target.value)}
+                                        required
+                                        className="w-full px-3 py-2 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:border-primary"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-xs font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5">
+                                        <Clock size={14} className="text-primary" />
+                                        {isAr ? 'وقت البداية *' : 'Start Time *'}
+                                    </label>
+                                    <input
+                                        type="time"
+                                        value={startTime}
+                                        onChange={(e) => setStartTime(e.target.value)}
+                                        required
+                                        className="w-full px-3 py-2 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:border-primary"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-xs font-bold text-[var(--text-muted)] mb-1 flex items-center gap-1.5">
+                                        <Clock size={14} className="text-primary" />
+                                        {isAr ? 'وقت النهاية *' : 'End Time *'}
+                                    </label>
+                                    <input
+                                        type="time"
+                                        value={endTime}
+                                        onChange={(e) => setEndTime(e.target.value)}
+                                        required
+                                        className="w-full px-3 py-2 rounded-lg border border-[var(--border)] text-sm focus:outline-none focus:border-primary"
+                                    />
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="p-4 rounded-[var(--radius-md)] bg-[var(--light-bg)] border border-[var(--border)] space-y-3">
+                                {!teacherId ? (
+                                    <p className="text-xs text-[var(--text-muted)] text-center py-4">
+                                        {isAr
+                                            ? 'يرجى اختيار المعلم أولاً لعرض الأوقات المتاحة في جدوله.'
+                                            : 'Please select a teacher first to view available schedule slots.'}
+                                    </p>
+                                ) : loadingOfferings ? (
+                                    <div className="py-6 flex justify-center">
+                                        <Loader2 size={20} className="animate-spin text-primary" />
+                                    </div>
+                                ) : (() => {
+                                    const validDays = (offerings?.available_times ?? []).filter((dayData) =>
+                                        (dayData.times ?? []).some(
+                                            (s) => s.id > 0 && !s.is_booked && s.is_available !== false
+                                        )
+                                    );
+                                    if (validDays.length === 0) {
+                                        return (
+                                            <p className="text-xs text-[var(--text-muted)] text-center py-4">
+                                                {isAr
+                                                    ? 'لا توجد مواعيد متاحة في جدول هذا المعلم.'
+                                                    : 'No available time slots in this teacher schedule.'}
+                                            </p>
+                                        );
+                                    }
+                                    return (
+                                        <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
+                                            {validDays.map((dayData) => {
+                                                const dayTitle = isAr
+                                                    ? dayData.day_ar || dayData.day_en || ''
+                                                    : dayData.day_en || dayData.day_ar || '';
+                                                const times = (dayData.times ?? []).filter(
+                                                    (s) => s.id > 0 && !s.is_booked && s.is_available !== false
+                                                );
+                                                return (
+                                                    <div
+                                                        key={dayData.id}
+                                                        className="bg-white rounded-xl p-3 border border-[var(--border)] space-y-2.5"
+                                                    >
+                                                        <div className="text-start">
+                                                            <span className="inline-block px-2.5 py-1 rounded-lg bg-[#A6D388] text-[#144D25] text-xs font-bold">
+                                                                {dayTitle}
+                                                            </span>
+                                                        </div>
+                                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                                            {times.map((slot) => {
+                                                                const isSelected = Number(selectedSlotId) === Number(slot.id);
+                                                                const isLoading = loadingSlotId === slot.id;
+                                                                const resolvedDate = slotDates[slot.id] || slot.viewer_session_date || slot.session_date || '';
+                                                                const isDisabled = isLoading || slot.can_book === false;
+                                                                return (
+                                                                    <button
+                                                                        key={slot.id}
+                                                                        type="button"
+                                                                        disabled={isDisabled}
+                                                                        onClick={() => selectTimeSlot(slot)}
+                                                                        title={slot.can_book === false ? (isAr ? slot.reason_ar || slot.reason || '' : slot.reason || slot.reason_ar || '') : undefined}
+                                                                        className={`py-2 px-2.5 rounded-xl text-center transition-all flex flex-col items-center justify-center min-h-[54px] ${
+                                                                            slot.can_book === false
+                                                                                ? 'bg-gray-100 text-gray-400 border border-gray-200 opacity-60 cursor-not-allowed'
+                                                                                : isSelected
+                                                                                ? 'bg-[#1B3A6B] text-white shadow-md border-2 border-[#1B3A6B]'
+                                                                                : 'bg-white text-[#1B3A6B] hover:border-[#1B3A6B] border border-gray-200'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="flex items-center gap-1.5">
+                                                                            {isLoading && (
+                                                                                <Loader2 size={12} className="animate-spin text-current" />
+                                                                            )}
+                                                                            <span className="text-xs font-bold tracking-wide">
+                                                                                {slot.time}
+                                                                            </span>
+                                                                        </div>
+                                                                        {resolvedDate ? (
+                                                                            <div
+                                                                                className={`mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center justify-center gap-1 whitespace-nowrap ${
+                                                                                    isSelected
+                                                                                        ? 'bg-[#3D8B37]/30 text-[#A6D388]'
+                                                                                        : 'bg-[#A6D388]/25 text-[#144D25]'
+                                                                                }`}
+                                                                            >
+                                                                                <Calendar
+                                                                                    size={10}
+                                                                                    className={`shrink-0 ${
+                                                                                        isSelected ? 'text-[#A6D388]' : 'text-[#144D25]'
+                                                                                    }`}
+                                                                                />
+                                                                                <span>{resolvedDate}</span>
+                                                                            </div>
+                                                                        ) : slot.can_book === false ? (
+                                                                            <div className="mt-1 text-[10px] font-semibold text-gray-400">
+                                                                                {isAr ? 'غير متاح' : 'Unavailable'}
+                                                                            </div>
+                                                                        ) : null}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
+
+                                {selectedSlotId && sessionDate && (() => {
+                                    const selectedSlotObj = (offerings?.available_times ?? [])
+                                        .flatMap((d) => d.times ?? [])
+                                        .find((s) => Number(s.id) === Number(selectedSlotId));
+                                    const displayStart = (selectedSlotObj?.viewer_start_time || startTime).slice(0, 5);
+                                    const displayEnd = (selectedSlotObj?.viewer_end_time || endTime).slice(0, 5);
+                                    return (
+                                        <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20 text-xs font-semibold text-navy flex items-center justify-between flex-wrap gap-2">
+                                            <span className="flex items-center gap-1.5">
+                                                <Calendar size={14} className="text-primary" />
+                                                {isAr ? 'أول تاريخ متاح:' : 'First available date:'}{' '}
+                                                {slotDates[Number(selectedSlotId)] || sessionDate}
+                                            </span>
+                                            <span className="flex items-center gap-1.5">
+                                                <Clock size={14} className="text-primary" />
+                                                {displayStart} - {displayEnd}
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                        )}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

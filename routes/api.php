@@ -381,6 +381,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin,support'])->grou
     Route::get('/sessions/{id}', [SessionsAdminController::class, 'show']);
     Route::put('/sessions/{id}/reschedule', [SessionsAdminController::class, 'reschedule']);
     Route::get('/teachers/{id}/offerings', [SessionsAdminController::class, 'teacherOfferings']);
+    Route::get('/timeslots/{slotId}/session-date', [SessionsAdminController::class, 'getTimeslotSessionDate']);
     // Marketing notifications (shared between admin and support roles)
     Route::get('/marketing/notifications', [MarketingNotificationController::class, 'index']);
     Route::post('/marketing/notifications/send', [MarketingNotificationController::class, 'send']);

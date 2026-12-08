@@ -171,7 +171,7 @@ class BookingValidationService
      * @param int $sessionsCount
      * @return array
      */
-    public function getTimeslotSessionInfo(int $slotId, ?int $studentId = null, int $sessionsCount = 1): array
+    public function getTimeslotSessionInfo(int $slotId, ?int $studentId = null, int $sessionsCount = 1, ?string $viewerTimezoneInput = null): array
     {
         $slot = AvailabilitySlot::find($slotId);
         if (!$slot) {
@@ -220,6 +220,7 @@ class BookingValidationService
         $teacherOffset = $teacher?->timezone_offset ?? \App\Helpers\CountryTimezone::getOffset($teacherTimezone);
         $platformTimezone = config('app.timezone', 'Asia/Riyadh');
         $platformOffset = \App\Helpers\CountryTimezone::getOffset($platformTimezone);
+        $viewerTimezone = \App\Helpers\CountryTimezone::fromInput($viewerTimezoneInput, null, $platformTimezone);
 
         foreach ($upcomingSessions as &$session) {
             $session['day_name_ar'] = $dayNameAr;
@@ -227,6 +228,9 @@ class BookingValidationService
             if (!empty($session['session_date']) && !empty($session['start_time'])) {
                 try {
                     $startDt = Carbon::parse($session['session_date'] . ' ' . $session['start_time'], $platformTimezone);
+                    $viewerStartDt = $startDt->copy()->setTimezone($viewerTimezone);
+                    $session['formatted_date'] = $viewerStartDt->format('Y-m-d');
+                    $session['viewer_session_date'] = $viewerStartDt->format('Y-m-d');
                     $session['start_datetime_iso'] = $startDt->toIso8601String();
                     $session['teacher_datetime_iso'] = $startDt->copy()->setTimezone($teacherTimezone)->toIso8601String();
                     $session['teacher_start_time'] = $startDt->copy()->setTimezone($teacherTimezone)->format('H:i');
@@ -244,6 +248,13 @@ class BookingValidationService
         $canBook = $availability['can_book'];
         if ($canBook && !empty($upcomingSessions[0]['session_date'])) {
             $resolvedFirstDate = $upcomingSessions[0]['session_date'];
+        }
+
+        $viewerFormattedDate = Carbon::parse($resolvedFirstDate)->format('Y-m-d');
+        try {
+            $viewerFirstDt = Carbon::parse($resolvedFirstDate . ' ' . $startTime, $platformTimezone)->setTimezone($viewerTimezone);
+            $viewerFormattedDate = $viewerFirstDt->format('Y-m-d');
+        } catch (\Throwable $e) {
         }
 
         $startDateTimeIso = null;
@@ -282,7 +293,8 @@ class BookingValidationService
                 'day_name_ar' => $dayNameAr,
                 'day_name_en' => $dayNameEn,
                 'session_date' => $resolvedFirstDate,
-                'formatted_date' => Carbon::parse($resolvedFirstDate)->format('Y-m-d'),
+                'formatted_date' => $viewerFormattedDate,
+                'viewer_session_date' => $viewerFormattedDate,
                 'start_time' => $startTime,
                 'end_time' => $endTime,
                 'start_datetime_iso' => $startDateTimeIso,

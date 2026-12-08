@@ -123,12 +123,13 @@ class PackageBookingHelper
                 : trim((string) $rawDate);
 
             try {
-                // ما زال في المستقبل → كما هو
-                if (Carbon::parse($dateStr . ' ' . $time)->greaterThan(now())) {
-                    return Carbon::parse($dateStr)->format('Y-m-d');
+                $parsedDate = Carbon::parse($dateStr);
+                $hasDayNumber = isset($slot->day_number) && $slot->day_number !== null && $slot->day_number !== '';
+                $dayMatches = !$hasDayNumber || $parsedDate->dayOfWeek === self::appDayToCarbon((int) $slot->day_number);
+                if ($dayMatches && Carbon::parse($dateStr . ' ' . $time)->greaterThan(now())) {
+                    return $parsedDate->format('Y-m-d');
                 }
             } catch (\Throwable $e) {
-                // تاريخ غير صالح → نكمل للحلول البديلة
             }
 
             // ماضٍ: `day_number` أولى (موعد متكرر)، وإلا نفس يوم الأسبوع للتاريخ القديم

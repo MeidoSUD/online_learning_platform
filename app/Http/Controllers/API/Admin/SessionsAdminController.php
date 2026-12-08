@@ -11,6 +11,9 @@ use App\Models\Subject;
 use App\Models\Services;
 use App\Models\Languages;
 use App\Models\Abilities;
+use App\Models\AvailabilitySlot;
+use App\Helpers\PackageBookingHelper;
+use App\Services\Booking\BookingValidationService;
 use App\Traits\ExportsTabularData;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -300,6 +303,7 @@ class SessionsAdminController extends Controller
             'teacherLanguages.language',
             'teacherAbilities.ability',
             'teacherInfo',
+            'availableSlots',
         ])->findOrFail($teacherId);
 
         $services = $teacher->teacherServices->map(function ($ts) {
@@ -340,6 +344,120 @@ class SessionsAdminController extends Controller
             ];
         })->filter(fn($a) => !empty($a['id']))->values();
 
+        $dayNamesAr = [
+            1 => 'السبت',
+            2 => 'الأحد',
+            3 => 'الإثنين',
+            4 => 'الثلاثاء',
+            5 => 'الأربعاء',
+            6 => 'الخميس',
+            7 => 'الجمعة',
+        ];
+
+        $dayNamesEn = [
+            1 => 'Saturday',
+            2 => 'Sunday',
+            3 => 'Monday',
+            4 => 'Tuesday',
+            5 => 'Wednesday',
+            6 => 'Thursday',
+            7 => 'Friday',
+        ];
+
+        $studentId = $request->filled('student_id') ? (int) $request->input('student_id') : null;
+        $validationService = app(BookingValidationService::class);
+
+        $platformTimezone = config('app.timezone', 'Asia/Riyadh');
+        $platformOffset = \App\Helpers\CountryTimezone::getOffset($platformTimezone);
+        $viewer = $request->user();
+        $viewerTzHeader = $request->header('X-Timezone') ?? $request->query('timezone');
+        $viewerOffsetHeader = $request->header('X-Timezone-Offset') ?? $request->query('timezone_offset');
+        $viewerTzInput = $viewerTzHeader ?? ($viewer ? $viewer->timezone_name : null);
+        $viewerOffsetInput = $viewerOffsetHeader ?? (!$viewerTzHeader && $viewer ? $viewer->timezone_offset : null);
+        $viewerTimezone = \App\Helpers\CountryTimezone::fromInput($viewerTzInput, $viewerOffsetInput, $platformTimezone);
+        $viewerOffset = $viewerOffsetInput ?: \App\Helpers\CountryTimezone::getOffset($viewerTimezone);
+
+        $convertedSlots = $teacher->availableSlots->map(function ($slot) use ($platformOffset, $viewerOffset) {
+            $rawTime = $slot->start_time instanceof Carbon
+                ? $slot->start_time->format('H:i')
+                : substr((string) $slot->start_time, 0, 5);
+            $rawEndTime = $slot->end_time instanceof Carbon
+                ? $slot->end_time->format('H:i')
+                : substr((string) $slot->end_time, 0, 5);
+
+            $viewerConverted = \App\Helpers\CountryTimezone::convertSlotBetweenOffsets(
+                $rawTime,
+                (int) $slot->day_number,
+                $platformOffset,
+                $viewerOffset
+            );
+
+            $slot->viewer_day = $viewerConverted['day'];
+            $slot->viewer_start_time = $viewerConverted['start_time'];
+            $slot->viewer_end_time = $viewerConverted['end_time'];
+            $slot->platform_start_time = $rawTime;
+            $slot->platform_end_time = $rawEndTime;
+            return $slot;
+        })->sortBy([['viewer_day', 'asc'], ['viewer_start_time', 'asc']]);
+
+        $availableTimes = $convertedSlots
+            ->groupBy('viewer_day')
+            ->map(function ($slots, $dayNumber) use ($dayNamesAr, $dayNamesEn, $validationService, $studentId, $platformOffset, $viewerOffset) {
+                $dayNum = (int) $dayNumber;
+                $times = $slots->map(function ($slot) use ($validationService, $studentId, $platformOffset, $viewerOffset) {
+                    $recurringSlot = PackageBookingHelper::isRecurringSlot($slot);
+                    $viewerStart = $slot->viewer_start_time;
+                    $viewerEnd = $slot->viewer_end_time;
+                    $platformStart = $slot->platform_start_time;
+                    $platformEnd = $slot->platform_end_time;
+
+                    $parsed = null;
+                    try {
+                        $parsed = Carbon::createFromFormat('H:i', $viewerStart);
+                    } catch (\Throwable $e) {
+                    }
+
+                    $availability = $validationService->getNextBookableSessions($slot, $studentId, 1);
+                    $nextDate = ($availability['can_book'] && !empty($availability['sessions'][0]['session_date']))
+                        ? $availability['sessions'][0]['session_date']
+                        : null;
+
+                    $viewerDate = $nextDate;
+                    if ($nextDate) {
+                        try {
+                            $dt = Carbon::parse($nextDate . ' ' . $platformStart . ' ' . $platformOffset);
+                            $viewerDate = $dt->copy()->setTimezone($viewerOffset)->format('Y-m-d');
+                        } catch (\Throwable $e) {
+                        }
+                    }
+
+                    return [
+                        'id' => $slot->id,
+                        'is_booked' => $recurringSlot ? false : (bool) $slot->is_booked,
+                        'is_available' => PackageBookingHelper::isSlotBookable($slot),
+                        'time' => $parsed ? $parsed->format('h:i A') : $viewerStart,
+                        'start_time' => $platformStart . ':00',
+                        'end_time' => $platformEnd . ':00',
+                        'viewer_start_time' => $viewerStart . ':00',
+                        'viewer_end_time' => $viewerEnd . ':00',
+                        'duration' => $slot->duration ?? 60,
+                        'session_date' => $nextDate,
+                        'viewer_session_date' => $viewerDate,
+                        'can_book' => (bool) $availability['can_book'],
+                        'reason' => $availability['reason'] ?? null,
+                        'reason_ar' => $availability['reason_ar'] ?? null,
+                    ];
+                })->values();
+
+                return [
+                    'id' => $dayNum,
+                    'day_number' => $dayNum,
+                    'day_ar' => $dayNamesAr[$dayNum] ?? '',
+                    'day_en' => $dayNamesEn[$dayNum] ?? '',
+                    'times' => $times,
+                ];
+            })->values();
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -354,8 +472,23 @@ class SessionsAdminController extends Controller
                 'subjects' => $subjects,
                 'languages' => $languages,
                 'abilities' => $abilities,
+                'available_times' => $availableTimes,
             ]
         ]);
+    }
+
+    public function getTimeslotSessionDate(Request $request, $slotId)
+    {
+        $studentId = $request->filled('student_id') ? (int) $request->input('student_id') : null;
+        $viewerTzHeader = $request->header('X-Timezone') ?? $request->query('timezone');
+        $viewerOffsetHeader = $request->header('X-Timezone-Offset') ?? $request->query('timezone_offset');
+        $viewerTimezone = \App\Helpers\CountryTimezone::fromInput(
+            $viewerTzHeader,
+            $viewerOffsetHeader,
+            $request->user()?->timezone_name
+        );
+        $result = app(BookingValidationService::class)->getTimeslotSessionInfo((int) $slotId, $studentId, 1, $viewerTimezone);
+        return response()->json($result, $result['status_code'] ?? 200);
     }
 
     /**
@@ -377,9 +510,22 @@ class SessionsAdminController extends Controller
             'ability_id'   => 'nullable|integer|exists:abilities,id',
             'price'        => 'nullable|numeric|min:0',
             'admin_notes'  => 'nullable|string|max:1000',
+            'availability_slot_id' => 'nullable|integer|exists:availability_slots,id',
         ]);
 
         return DB::transaction(function () use ($validated, $request) {
+            $availabilitySlotId = $validated['availability_slot_id'] ?? null;
+            if ($availabilitySlotId) {
+                $slot = AvailabilitySlot::where('id', $availabilitySlotId)
+                    ->where('teacher_id', $validated['teacher_id'])
+                    ->first();
+                if (!$slot) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Availability slot does not belong to the selected teacher',
+                    ], 422);
+                }
+            }
             $sessionDate = Carbon::parse($validated['session_date'])->format('Y-m-d');
             $startTime = Carbon::parse($validated['start_time'])->format('H:i:s');
             $endTime = Carbon::parse($validated['end_time'])->format('H:i:s');
@@ -471,6 +617,7 @@ class SessionsAdminController extends Controller
                 'status'                  => Booking::STATUS_CONFIRMED,
                 'special_requests'        => $validated['admin_notes'] ?? 'Created manually by Admin (Phone Order)',
                 'booking_date'            => now(),
+                'availability_slot_id'    => $availabilitySlotId,
             ]);
 
             // 4. Create the Session record
@@ -478,6 +625,7 @@ class SessionsAdminController extends Controller
                 'booking_id'     => $booking->id,
                 'student_id'     => $validated['student_id'],
                 'teacher_id'     => $validated['teacher_id'],
+                'availability_slot_id' => $availabilitySlotId,
                 'session_title'  => $title,
                 'session_number' => 1,
                 'session_date'   => $sessionDate,
@@ -486,6 +634,10 @@ class SessionsAdminController extends Controller
                 'duration'       => $duration,
                 'status'         => Sessions::STATUS_SCHEDULED,
             ]);
+
+            if ($availabilitySlotId) {
+                \App\Helpers\Helpers::updateAvailabilitySlot($availabilitySlotId);
+            }
 
             // 5. Initialize Agora meeting details (meeting_id = session_{id}, host_url, join_url)
             $session->createMeeting();
@@ -510,6 +662,7 @@ class SessionsAdminController extends Controller
                         'id'             => $session->id,
                         'session_number' => $session->session_number,
                         'session_title'  => $session->session_title,
+                        'availability_slot_id' => $session->availability_slot_id,
                         'session_date'   => $session->session_date ? $session->session_date->format('Y-m-d') : $sessionDate,
                         'start_time'     => $session->start_time ? $session->start_time->format('H:i:s') : $startTime,
                         'end_time'       => $session->end_time ? $session->end_time->format('H:i:s') : $endTime,
