@@ -68,6 +68,7 @@ use App\Http\Controllers\API\FeaturedTeacherBannerController;
 use App\Http\Controllers\API\Admin\TeacherMarketingPlanAdminController;
 use App\Http\Controllers\API\Iap\IapController;
 use App\Http\Controllers\API\Iap\IapWebhookController;
+use App\Http\Controllers\API\CoinWalletController;
 use App\Http\Controllers\API\Admin\IapAdminController;
 /*  
 |--------------------------------------------------------------------------
@@ -718,4 +719,12 @@ Route::prefix('v1/iap')->group(function () {
         Route::get('/balances', [IapController::class, 'balances']);
         Route::post('/balances/consume', [IapController::class, 'consumeBalance']);
     });
+});
+
+// Coin Packages, Apple IAP Verification & User Wallet Endpoints
+Route::get('coin-packages', [CoinWalletController::class, 'coinPackages'])->middleware('throttle:60,1');
+Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
+    Route::post('payments/apple/verify', [CoinWalletController::class, 'verifyApple'])->middleware('throttle:30,1');
+    Route::get('wallet', [CoinWalletController::class, 'wallet']);
+    Route::get('wallet/transactions', [CoinWalletController::class, 'transactions']);
 });

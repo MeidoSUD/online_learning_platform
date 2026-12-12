@@ -27,6 +27,8 @@ class IapProduct extends Model
         'entitlement_code',
         'balance_code',
         'consumable_quantity',
+        'price',
+        'currency',
         'duration_days',
         'is_active',
         'sort_order',
@@ -35,6 +37,7 @@ class IapProduct extends Model
 
     protected $casts = [
         'consumable_quantity' => 'integer',
+        'price' => 'decimal:2',
         'duration_days' => 'integer',
         'is_active' => 'boolean',
         'sort_order' => 'integer',

@@ -16,6 +16,9 @@ class WalletTransaction extends Model
         'balance_before',
         'balance_after',
         'description',
+        'reference_type',
+        'reference_id',
+        'external_transaction_id',
         'meta'
     ];
 
