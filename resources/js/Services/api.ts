@@ -1055,6 +1055,17 @@ getMarketingAudienceCount: (target_type: string, target_user_id?: number, target
     fetchWithAuth(`/admin/instructions/${id}`, { method: 'DELETE' }),
   toggleInstruction: (id: number) =>
     fetchWithAuth(`/admin/instructions/${id}/toggle`, { method: 'PUT' }),
+
+  getIapProducts: () =>
+    fetchWithAuth('/admin/iap/products').then(res => res.data || []),
+  createIapProduct: (data: any) =>
+    fetchWithAuth('/admin/iap/products', { method: 'POST', body: JSON.stringify(data) }),
+  updateIapProduct: (id: number, data: any) =>
+    fetchWithAuth(`/admin/iap/products/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  toggleIapProduct: (id: number) =>
+    fetchWithAuth(`/admin/iap/products/${id}/toggle`, { method: 'PATCH' }),
+  upsertIapStoreMapping: (productId: number, data: any) =>
+    fetchWithAuth(`/admin/iap/products/${productId}/store-mappings`, { method: 'POST', body: JSON.stringify(data) }),
 };
 
 export const adsService = {

@@ -31,4 +31,6 @@ export * from './AdminWithdrawalMethodsTab';
 export * from './MarketingAnnouncementsTab';
 export * from './TeacherMarketingTab';
 export * from './AdminTakafulTab';
+export * from './IapProductsTab';
+
 

@@ -75,6 +75,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ activeTab, setActive
             children: [
                 { id: 'orders', label: t.ordersManagement, icon: ShoppingBag },
                 { id: 'payments', label: language === 'ar' ? 'المدفوعات' : 'Payments', icon: CreditCard },
+                { id: 'iapProducts', label: language === 'ar' ? 'منتجات المتجر (IAP)' : 'IAP Products', icon: ShoppingBag },
                 { id: 'payouts', label: t.payoutRequests, icon: DollarSign },
                 { id: 'withdrawalMethods', label: language === 'ar' ? 'طرق السحب' : 'Withdrawal Methods', icon: CreditCard },
                 { id: 'percentage', label: t.revenueManagement, icon: Percent },

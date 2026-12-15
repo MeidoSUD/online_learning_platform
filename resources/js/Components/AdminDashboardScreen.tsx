@@ -5,7 +5,7 @@ import {
   BookingsTab, AdminDisputesTab, CoursesTab, AdminOverviewTab, 
   AdsTab, AdminSettingsTab, AdminServicesTab, AdminOrdersTab, AdminPercentageTab, AdminAppConfigTab, AdminSessionsTab,
   TermsTab, PackagesTab, AdminPaymentsTab, ApiAnalyticsTab, ActivityRecordsTab, SystemLogsTab, CertificatesTab, InstructionsTab, MarketingNotificationsTab, ConsultationTab, AdminTeacherDetails, SystemReportsTab, AdminWithdrawalMethodsTab, MarketingAnnouncementsTab, TeacherMarketingTab,
-  AdminTakafulTab
+  AdminTakafulTab, IapProductsTab
 } from './admin';
 import { Menu } from 'lucide-react';
 
@@ -93,6 +93,8 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ data
         return <SystemReportsTab />;
       case 'withdrawalMethods':
         return <AdminWithdrawalMethodsTab />;
+      case 'iapProducts':
+        return <IapProductsTab />;
       default:
         return <AdminOverviewTab />;
     }
